@@ -6158,11 +6158,10 @@ function EZ:CreateWindow(...)
 		end;
 
 		if Toggled then
-
+			-- Custom cursor (smi9 / Linoria style) — also shown on mobile
 			Outer.Visible = true;
 			local guiservice = GetService("GuiService");
-			if not EZ.IsMobile then task.spawn(function()
-
+			task.spawn(function()
 				local State = InputService.MouseIconEnabled;
 
 				local Cursor = Instance.new("ImageLabel", CursorGui);
@@ -6176,7 +6175,7 @@ function EZ:CreateWindow(...)
 				CursorOutline.BackgroundTransparency = 1;
 				CursorOutline.ZIndex = 99;
 
-				Cursor.Size, CursorOutline.Size = UDim2.fromOffset(17, 17),  UDim2.fromOffset(19, 19);
+				Cursor.Size, CursorOutline.Size = UDim2.fromOffset(17, 17), UDim2.fromOffset(19, 19);
 				Cursor.Rotation, CursorOutline.Rotation = -45, -45;
 
 				local Shown = nil;
@@ -6207,7 +6206,7 @@ function EZ:CreateWindow(...)
 
 				Cursor:Destroy();
 				CursorOutline:Destroy();
-			end); end;
+			end);
 		end;
 
 		for _, Desc in next, Outer:GetDescendants() do
@@ -6266,70 +6265,146 @@ function EZ:CreateWindow(...)
 		end
 	end))
 
-	if EZ.IsMobile then
-		local Gui = EZ:Create('ScreenGui', {
+	-- Mobile Toggle / Lock UI (Linoria / Creep style, replaces EliteZone logo button)
+	if EZ.IsMobile or InputService.TouchEnabled then
+		local MobileGui = EZ:Create('ScreenGui', {
+			Name = 'LinoriaMobileUI';
 			DisplayOrder = 1000;
 			ResetOnSpawn = false;
+			ZIndexBehavior = Enum.ZIndexBehavior.Global;
 		});
-		ProtectGui(Gui);
-		Gui.Parent = CoreGui;
+		ProtectGui(MobileGui);
+		MobileGui.Parent = CoreGui;
 
-		local Button = EZ:Create('Frame', {
-			Active = true;
-			BackgroundColor3 = Color3.new(0, 0, 0);
-			Position = UDim2.fromOffset(20, 120);
-			Size = UDim2.fromOffset(50, 50);
-			Parent = Gui;
-		});
+		local BTN_W, BTN_H = 88, 30;
+		local BTN_GAP = 40;
 
-		EZ:Create('UICorner', { CornerRadius = UDim.new(0, 12); Parent = Button });
+		local function CreateMobileButton(name, text, startPos)
+			local Outer = EZ:Create('Frame', {
+				Name = name .. 'Outer';
+				BackgroundColor3 = EZ.OutlineColor;
+				BorderSizePixel = 0;
+				Position = startPos;
+				Size = UDim2.new(0, BTN_W, 0, BTN_H);
+				ZIndex = 300;
+				Parent = MobileGui;
+				Active = true;
+			});
+			EZ:AddToRegistry(Outer, { BackgroundColor3 = 'OutlineColor' });
 
-		local Logo = EZ:Create('ImageLabel', {
-			BackgroundTransparency = 1;
-			Position = UDim2.fromOffset(0, 6);
-			Size = UDim2.new(1, 0, 1, -12);
-			Parent = Button;
-		});
+			local AccentFrame = EZ:Create('Frame', {
+				Name = name .. 'Accent';
+				BackgroundColor3 = EZ.AccentColor;
+				BorderSizePixel = 0;
+				Position = UDim2.new(0, 1, 0, 1);
+				Size = UDim2.new(1, -2, 1, -2);
+				ZIndex = 301;
+				Parent = Outer;
+			});
+			EZ:AddToRegistry(AccentFrame, { BackgroundColor3 = 'AccentColor' });
 
-		task.spawn(function()
-			local Path = EZ.Folder .. '/assets/logo.png';
+			local Inner = EZ:Create('Frame', {
+				Name = name .. 'Inner';
+				BackgroundColor3 = Color3.fromRGB(8, 8, 12);
+				BorderSizePixel = 0;
+				Position = UDim2.new(0, 1, 0, 1);
+				Size = UDim2.new(1, -2, 1, -2);
+				ZIndex = 302;
+				Parent = AccentFrame;
+			});
 
-			if not isfile(Path) then
-				local Ok, Data = pcall(game.HttpGet, game, 'https://raw.githubusercontent.com/scripter-sm/EliteZone/main/README/LargeTransparentLogo.png');
-				if not Ok then return end;
+			local GradientOverlay = EZ:Create('Frame', {
+				Name = name .. 'Gradient';
+				BackgroundColor3 = Color3.new(1, 1, 1);
+				BorderSizePixel = 0;
+				Size = UDim2.new(1, 0, 1, 0);
+				ZIndex = 303;
+				Parent = Inner;
+			});
+			EZ:Create('UIGradient', {
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.90);
+					NumberSequenceKeypoint.new(1, 1.0);
+				});
+				Rotation = 90;
+				Parent = GradientOverlay;
+			});
 
-				ensurefolder(EZ.Folder);
-				ensurefolder(EZ.Folder .. '/assets');
-				writefile(Path, Data);
-			end;
+			local Btn = EZ:Create('TextButton', {
+				Name = name .. 'Btn';
+				BackgroundTransparency = 1;
+				Size = UDim2.new(1, 0, 1, 0);
+				Font = EZ.Font or Enum.Font.Code;
+				Text = text;
+				TextColor3 = Color3.fromRGB(255, 255, 255);
+				TextSize = 13;
+				ZIndex = 304;
+				Parent = Inner;
+				Active = true;
+			});
 
-			Logo.Image = getcustomasset(Path);
+			return Outer, Btn;
+		end;
+
+		local ToggleOuter, ToggleBtn = CreateMobileButton('Toggle', 'Toggle UI', UDim2.new(0, 10, 0, 10));
+		local LockOuter, LockBtn = CreateMobileButton('Lock', 'Unlock UI', UDim2.new(0, 10, 0, 10 + BTN_H + (BTN_GAP - BTN_H)));
+
+		local IsUnlocked = false;
+
+		local function BindMobileButtonAction(Btn, Outer, ClickAction)
+			local dragging = false;
+			local dragInput = nil;
+			local dragStart = nil;
+			local startPos = nil;
+			local hasMoved = false;
+
+			Btn.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true;
+					hasMoved = false;
+					dragStart = input.Position;
+					startPos = Outer.Position;
+					dragInput = input;
+
+					local connection;
+					connection = input.Changed:Connect(function()
+						if input.UserInputState == Enum.UserInputState.End then
+							dragging = false;
+							connection:Disconnect();
+							if not hasMoved then
+								ClickAction();
+							end;
+						end;
+					end);
+				end;
+			end);
+
+			EZ:GiveSignal(InputService.InputChanged:Connect(function(input)
+				if input == dragInput and dragging then
+					local delta = input.Position - dragStart;
+					if delta.Magnitude > 3 then
+						hasMoved = true;
+					end;
+					if IsUnlocked and hasMoved then
+						Outer.Position = UDim2.new(
+							startPos.X.Scale, startPos.X.Offset + delta.X,
+							startPos.Y.Scale, startPos.Y.Offset + delta.Y
+						);
+					end;
+				end;
+			end));
+		end;
+
+		BindMobileButtonAction(ToggleBtn, ToggleOuter, function()
+			EZ:Toggle();
 		end);
 
-		local Drag, Start, Origin, Moved;
-
-		Button.InputBegan:Connect(function(Input)
-			if Input.UserInputType ~= Enum.UserInputType.Touch or Drag then return end;
-
-			Drag, Start, Origin, Moved = Input, Input.Position, Button.Position, false;
+		BindMobileButtonAction(LockBtn, LockOuter, function()
+			IsUnlocked = not IsUnlocked;
+			LockBtn.Text = IsUnlocked and 'Lock UI' or 'Unlock UI';
+			LockBtn.TextColor3 = IsUnlocked and EZ.AccentColor or Color3.fromRGB(255, 255, 255);
 		end);
-
-		EZ:GiveSignal(InputService.InputChanged:Connect(function(Input)
-			if Input ~= Drag then return end;
-
-			local D = Input.Position - Start;
-			if not Moved and D.Magnitude < 8 then return end;
-
-			Moved = true;
-			Button.Position = UDim2.new(Origin.X.Scale, Origin.X.Offset + D.X, Origin.Y.Scale, Origin.Y.Offset + D.Y);
-		end));
-
-		EZ:GiveSignal(InputService.InputEnded:Connect(function(Input)
-			if Input ~= Drag then return end;
-
-			Drag = nil;
-			if not Moved then EZ:Toggle() end;
-		end));
 	end;
 
 	if Config.AutoShow then task.spawn(EZ.Toggle) end
