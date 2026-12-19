@@ -173,7 +173,7 @@ local ThemeManager = {} do
 		writefile(self.Folder .. '/themes/' .. file .. '.json', httpService:JSONEncode(theme))
 	end
 
-		function ThemeManager:ReloadCustomThemes()
+	function ThemeManager:ReloadCustomThemes()
 		local themesPath = self.Folder .. '/themes'
 		if not isfolder(themesPath) then
 			pcall(makefolder, themesPath)
